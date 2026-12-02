@@ -83,6 +83,7 @@ private val categories=listOf(
     val scope=rememberCoroutineScope()
     val snackbar=remember{SnackbarHostState()}
     var tab by remember{mutableIntStateOf(0)}
+    var favoritesTab by remember{mutableIntStateOf(0)}
     var theme by remember{mutableStateOf(store.theme())}
     var tracked by remember{mutableStateOf(store.tracked())}
     var custom by remember{mutableStateOf(store.customSources())}
@@ -283,6 +284,7 @@ private val categories=listOf(
                         }
                         1->{
                             Heading("发现开源项目")
+                            ChineseRecommendations(onOpen={select(it)},onFavorite={toggle(it)},isFavorite={p->tracked.any{it.project.id==p.id}})
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("GitHub","GitLab").forEach{s->FilterChip(selected=source==s,onClick={source=s;job?.cancel();busy=false;results=emptyList();error=""},label={Text(s)})}}
                             OutlinedTextField(query,{query=it},label={Text("关键词")},singleLine=true,modifier=Modifier.fillMaxWidth())
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={search(source,query)},enabled=!busy&&query.isNotBlank()){Text("搜索")};OutlinedButton(onClick={dialog="repo";input="";importError=""}){Text("导入仓库")}}
@@ -305,14 +307,21 @@ private val categories=listOf(
                         }
                         3->{
                             Heading("收藏")
-                            if(tracked.isEmpty())Text("收藏项目后即可在这里查看并绑定本机应用。")
-                            tracked.forEach{t->Panel{Text(t.project.title,fontWeight=FontWeight.Bold);Text(t.project.key);Text(t.packageId.ifBlank{"尚未绑定"});Row{TextButton(onClick={select(t.project)}){Text("详情")};TextButton(onClick={beginBinding(t.project)}){Text("绑定")};TextButton(onClick={toggle(t.project)}){Text("删除")}}}}
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                FilterChip(selected=favoritesTab==0,onClick={favoritesTab=0},label={Text("项目收藏")})
+                                FilterChip(selected=favoritesTab==1,onClick={favoritesTab=1},label={Text("GitHub 网址")})
+                            }
+                            if(favoritesTab==1){GitHubBookmarks()}else{
+                                if(tracked.isEmpty())Text("收藏项目后即可在这里查看并绑定本机应用。")
+                                tracked.forEach{t->Panel{Text(t.project.title,fontWeight=FontWeight.Bold);Text(t.project.key);Text(t.packageId.ifBlank{"尚未绑定"});Row{TextButton(onClick={select(t.project)}){Text("详情")};TextButton(onClick={beginBinding(t.project)}){Text("绑定")};TextButton(onClick={toggle(t.project)}){Text("删除")}}}}
+                            }
                         }
                         else->{
                             Heading("设置")
+                            GitHubAccountPanel(onOpen={select(it)},onImport={projects->save((tracked+projects.filter{p->tracked.none{it.project.id==p.id}}.map{Tracked(it)}).distinctBy{it.project.id})})
                             Panel{Text("外观",fontWeight=FontWeight.Bold);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("系统","浅色","深色").forEach{t->FilterChip(selected=theme==t,onClick={theme=t;store.setTheme(t)},label={Text(t)})}}}
                             Panel{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("每日更新候选检查",fontWeight=FontWeight.Bold);Text("系统后台调度，最多 20 个绑定项目")};Switch(checked=daily,onCheckedChange={daily=it;store.setDaily(it);UpdateWorker.schedule(ctx,it);if(it&&Build.VERSION.SDK_INT>=33)permission.launch(Manifest.permission.POST_NOTIFICATIONS)})}}
-                            Panel{Heading("关于开源商店");Text("v1.0.2 · Smart Core 初版");Text("独立开发，不隶属于三星或其他商店。网页入口暂不支持站内更新检测。");TextButton(onClick={web("https://github.com/ggshaown-creator/OpenSourceStore")}){Text("源码与发布页面")}}
+                            Panel{Heading("关于开源商店");Text("v1.0.3 · Smart Core 初版");Text("独立开发，不隶属于三星或其他商店。网页入口暂不支持站内更新检测。");TextButton(onClick={web("https://github.com/ggshaown-creator/OpenSourceStore")}){Text("源码与发布页面")}}
                         }
                     }
                 }

@@ -1,0 +1,65 @@
+name: Build signed OpenSourceStore Release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          printf 'sdk.dir=%s\n' "$SDK_ROOT" > local.properties
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null
+          set -o pipefail
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Build signed Release
+        env:
+          STORE_B64: ${{ secrets.OSS_SIGNING_STORE_BASE64 }}
+          OSS_SIGNING_STORE_PASSWORD: ${{ secrets.OSS_SIGNING_STORE_PASSWORD }}
+          OSS_SIGNING_KEY_ALIAS: ${{ secrets.OSS_SIGNING_KEY_ALIAS }}
+          OSS_SIGNING_KEY_PASSWORD: ${{ secrets.OSS_SIGNING_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          for var in STORE_B64 OSS_SIGNING_STORE_PASSWORD OSS_SIGNING_KEY_ALIAS OSS_SIGNING_KEY_PASSWORD; do
+            if [ -z "${!var}" ]; then echo "::error::Release signing secret missing: $var"; exit 1; fi
+          done
+          umask 077
+          OSS_SIGNING_STORE="$RUNNER_TEMP/oss-release.jks"
+          export OSS_SIGNING_STORE
+          trap 'rm -f "$OSS_SIGNING_STORE"' EXIT
+          printf '%s' "$STORE_B64" | base64 --decode > "$OSS_SIGNING_STORE"
+          unset STORE_B64
+          gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
+      - name: Verify signed APK and checksum
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/OpenSourceStore-v1.0.3-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/*.apk > dist/signature.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/*.apk > dist/apk-info.txt
+          grep -q "package: name='com.ggshaown.opensourcestore'" dist/apk-info.txt
+          if grep -q '^application-debuggable' dist/apk-info.txt; then exit 1; fi
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenSourceStore-v1.0.3-release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

@@ -10,8 +10,23 @@ android {
         applicationId = "com.ggshaown.opensourcestore"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10002
-        versionName = "1.0.2"
+        versionCode = 10003
+        versionName = "1.0.3"
+    }
+    val releaseStore = System.getenv("OSS_SIGNING_STORE")
+    if (!releaseStore.isNullOrBlank()) {
+        signingConfigs {
+            create("official") {
+                storeFile = file(releaseStore)
+                storePassword = requireNotNull(System.getenv("OSS_SIGNING_STORE_PASSWORD"))
+                keyAlias = requireNotNull(System.getenv("OSS_SIGNING_KEY_ALIAS"))
+                keyPassword = requireNotNull(System.getenv("OSS_SIGNING_KEY_PASSWORD"))
+            }
+        }
+        buildTypes.getByName("release") {
+            signingConfig = signingConfigs.getByName("official")
+            isDebuggable = false
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
