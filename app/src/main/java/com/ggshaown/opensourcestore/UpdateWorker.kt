@@ -20,7 +20,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val context = applicationContext
         val store = LocalStore(context)
         if (!store.daily()) return@withContext Result.success()
-        val installed = DeviceTools.installed(context).associateBy { it.packageId }
+        val installed = DeviceTools.installed(context, true).associateBy { it.packageId }
         val found = mutableListOf<Pair<Tracked, Release>>()
         for (t in store.tracked().filter { it.packageId.isNotBlank() }.take(20)) {
             val current = installed[t.packageId] ?: continue

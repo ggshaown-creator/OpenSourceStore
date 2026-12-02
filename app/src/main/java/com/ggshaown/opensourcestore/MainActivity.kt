@@ -102,6 +102,11 @@ private val categories=listOf(
     var dialog by remember{mutableStateOf("")}
     var input by remember{mutableStateOf("")}
     var binding by remember{mutableStateOf<Project?>(null)}
+    var selectedPackage by remember{mutableStateOf("")}
+    var bindingFilter by remember{mutableStateOf("")}
+    var bindingLimit by remember{mutableIntStateOf(40)}
+    var importing by remember{mutableStateOf(false)}
+    var importError by remember{mutableStateOf("")}
     var apps by remember{mutableStateOf<List<Installed>>(emptyList())}
     var filter by remember{mutableStateOf("")}
     var scanning by remember{mutableStateOf(false)}
@@ -126,14 +131,15 @@ private val categories=listOf(
         }
     }
     fun scan(){if(scanning)return;scanning=true;scope.launch{
-        try{apps=withContext(Dispatchers.IO){DeviceTools.installed(ctx)}}catch(e:Exception){message(e.message?:"扫描失败")}finally{scanning=false}
+        try{apps=withContext(Dispatchers.IO){DeviceTools.installed(ctx,true)}}catch(e:Exception){message(e.message?:"扫描失败")}finally{scanning=false}
     }}
+    fun beginBinding(p:Project){binding=p;selectedPackage=tracked.firstOrNull{it.project.id==p.id}?.packageId.orEmpty();bindingFilter="";bindingLimit=40;scan()}
     fun check(){
         if(checking)return
         project=null;screen="updates";checking=true;candidates=emptyList();report=""
         scope.launch{
             try{
-                val current=withContext(Dispatchers.IO){DeviceTools.installed(ctx)};apps=current
+                val current=withContext(Dispatchers.IO){DeviceTools.installed(ctx,true)};apps=current
                 val installed=current.associateBy{it.packageId}
                 val bound=tracked.filter{it.packageId.isNotBlank()}
                 val found=mutableListOf<UpdateCandidate>();var failed=0;var unknown=0
@@ -179,7 +185,7 @@ private val categories=listOf(
                             Text(p.key,fontWeight=FontWeight.Bold);Text(p.summary.ifBlank{"暂无介绍"})
                             TextButton(onClick={web(p.url)}){Text("查看项目与 README ↗")}
                             Text("绑定包名："+tracked.firstOrNull{it.project.id==p.id}?.packageId.orEmpty().ifBlank{"未绑定"})
-                            OutlinedButton(onClick={binding=p;filter="";scan()}){Text("绑定本机应用")}
+                            OutlinedButton(onClick={beginBinding(p)}){Text("绑定 / 修改本机应用")}
                         }
                         Panel{
                             Heading("最新发布")
@@ -204,9 +210,17 @@ private val categories=listOf(
                                     Text("已绑定 "+tracked.count{it.packageId.isNotBlank()}+" 个项目",fontWeight=FontWeight.Bold)
                                     Text("项目版本较高时仅提示候选；请下载 APK 后核对包名、versionCode 和签名。")
                                     Button(onClick={check()},enabled=!checking){Text("检查更新")}
+                                    OutlinedButton(onClick={dialog="bindrepo";input="";importError=""},enabled=!importing){Text("＋ 添加应用绑定")}
+                                    Text("也可在发现页搜索项目，再从项目详情绑定本机应用。",style=MaterialTheme.typography.bodySmall)
                                     if(checking)LinearProgressIndicator(Modifier.fillMaxWidth())
                                     if(report.isNotBlank())Text(report)
                                 }
+                                tracked.filter{it.packageId.isNotBlank()}.forEach{t->Panel{
+                                    Text(t.project.title,fontWeight=FontWeight.Bold)
+                                    Text(apps.firstOrNull{it.packageId==t.packageId}?.label?:t.packageId)
+                                    Text(t.packageId,style=MaterialTheme.typography.bodySmall)
+                                    Row{TextButton(onClick={beginBinding(t.project)}){Text("修改绑定")};TextButton(onClick={select(t.project)}){Text("项目详情")}}
+                                }}
                                 candidates.forEach{a->tracked.firstOrNull{it.project.id==a.projectId}?.let{t->Panel{
                                     Text(t.project.title,fontWeight=FontWeight.Bold);Text(a.installed+" → "+a.remote,color=c.primary)
                                     TextButton(onClick={select(t.project)}){Text("待验证更新 ›")}
@@ -216,7 +230,7 @@ private val categories=listOf(
                             "apps"->{
                                 OutlinedTextField(filter,{filter=it},label={Text("搜索应用")},modifier=Modifier.fillMaxWidth())
                                 if(scanning)LinearProgressIndicator(Modifier.fillMaxWidth())
-                                Text("第三方应用："+apps.size)
+                                Text("本机应用："+apps.size)
                                 apps.filter{it.label.contains(filter,true)||it.packageId.contains(filter,true)}.take(150).forEach{a->Panel{
                                     Text(a.label,fontWeight=FontWeight.Bold);Text(a.packageId);Text(a.versionName+" · "+a.versionCode)
                                     Row{TextButton(onClick={runCatching{ctx.packageManager.getLaunchIntentForPackage(a.packageId)?.let{ctx.startActivity(it)}?:kotlin.error("没有启动入口")}.onFailure{message(it.message?:"打开失败")}}){Text("打开")}
@@ -271,7 +285,7 @@ private val categories=listOf(
                             Heading("发现开源项目")
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("GitHub","GitLab").forEach{s->FilterChip(selected=source==s,onClick={source=s;job?.cancel();busy=false;results=emptyList();error=""},label={Text(s)})}}
                             OutlinedTextField(query,{query=it},label={Text("关键词")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={search(source,query)},enabled=!busy&&query.isNotBlank()){Text("搜索")};OutlinedButton(onClick={dialog="repo";input=""}){Text("导入仓库")}}
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={search(source,query)},enabled=!busy&&query.isNotBlank()){Text("搜索")};OutlinedButton(onClick={dialog="repo";input="";importError=""}){Text("导入仓库")}}
                             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                             if(error.isNotBlank())Text(error,color=c.error)
                             if(results.isEmpty()&&!busy&&error.isBlank())Text("搜索公开项目或导入仓库链接。")
@@ -292,13 +306,13 @@ private val categories=listOf(
                         3->{
                             Heading("收藏")
                             if(tracked.isEmpty())Text("收藏项目后即可在这里查看并绑定本机应用。")
-                            tracked.forEach{t->Panel{Text(t.project.title,fontWeight=FontWeight.Bold);Text(t.project.key);Text(t.packageId.ifBlank{"尚未绑定"});Row{TextButton(onClick={select(t.project)}){Text("详情")};TextButton(onClick={binding=t.project;filter="";scan()}){Text("绑定")};TextButton(onClick={toggle(t.project)}){Text("删除")}}}}
+                            tracked.forEach{t->Panel{Text(t.project.title,fontWeight=FontWeight.Bold);Text(t.project.key);Text(t.packageId.ifBlank{"尚未绑定"});Row{TextButton(onClick={select(t.project)}){Text("详情")};TextButton(onClick={beginBinding(t.project)}){Text("绑定")};TextButton(onClick={toggle(t.project)}){Text("删除")}}}}
                         }
                         else->{
                             Heading("设置")
                             Panel{Text("外观",fontWeight=FontWeight.Bold);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("系统","浅色","深色").forEach{t->FilterChip(selected=theme==t,onClick={theme=t;store.setTheme(t)},label={Text(t)})}}}
                             Panel{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("每日更新候选检查",fontWeight=FontWeight.Bold);Text("系统后台调度，最多 20 个绑定项目")};Switch(checked=daily,onCheckedChange={daily=it;store.setDaily(it);UpdateWorker.schedule(ctx,it);if(it&&Build.VERSION.SDK_INT>=33)permission.launch(Manifest.permission.POST_NOTIFICATIONS)})}}
-                            Panel{Heading("关于开源商店");Text("v1.0.1 · Smart Core 初版");Text("独立开发，不隶属于三星或其他商店。网页入口暂不支持站内更新检测。");TextButton(onClick={web("https://github.com/ggshaown-creator/OpenSourceStore")}){Text("源码与发布页面")}}
+                            Panel{Heading("关于开源商店");Text("v1.0.2 · Smart Core 初版");Text("独立开发，不隶属于三星或其他商店。网页入口暂不支持站内更新检测。");TextButton(onClick={web("https://github.com/ggshaown-creator/OpenSourceStore")}){Text("源码与发布页面")}}
                         }
                     }
                 }
@@ -313,17 +327,60 @@ private val categories=listOf(
             }
             SnackbarHost(snackbar,Modifier.align(Alignment.BottomCenter).padding(bottom=86.dp))
         }
-        if(dialog.isNotBlank())AlertDialog(onDismissRequest={dialog=""},title={Text(if(dialog=="repo")"导入仓库" else "添加来源")},text={OutlinedTextField(input,{input=it},label={Text("HTTPS 地址")},singleLine=true)},confirmButton={TextButton(onClick={
-            val kind=dialog;val value=input.trim();dialog=""
-            if(kind=="repo"){scope.launch{try{val p=ProjectApi.importUrl(value);if(tracked.none{it.project.id==p.id})save(tracked+Tracked(p));select(p)}catch(e:Exception){message(e.message?:"导入失败")}}}
-            else if(runCatching{val u=java.net.URI(value);u.scheme=="https"&&u.host!=null&&u.userInfo==null}.getOrDefault(false)){custom=(custom+value).distinct();store.saveSources(custom)}else message("请输入有效 HTTPS 地址")
-        }){Text("确认")}},dismissButton={TextButton(onClick={dialog=""}){Text("取消")}})
-        binding?.let{p->AlertDialog(onDismissRequest={binding=null},title={Text("绑定 "+p.title)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            OutlinedTextField(filter,{filter=it},label={Text("名称或包名")})
-            if(scanning)LinearProgressIndicator(Modifier.fillMaxWidth())
-            Column(Modifier.heightIn(max=300.dp).verticalScroll(rememberScrollState())){
-                apps.filter{it.label.contains(filter,true)||it.packageId.contains(filter,true)}.take(150).forEach{a->Column(Modifier.fillMaxWidth().clickable{save(tracked.filterNot{it.project.id==p.id}+Tracked(p,a.packageId));binding=null;message("已绑定 "+a.label)}.padding(10.dp)){Text(a.label,fontWeight=FontWeight.Bold);Text(a.packageId,style=MaterialTheme.typography.bodySmall)}}
-            }
-        }},confirmButton={TextButton(onClick={binding=null}){Text("关闭")}},dismissButton={TextButton(onClick={save(tracked.filterNot{it.project.id==p.id}+Tracked(p));binding=null}){Text("解除绑定")}})}
+        if(dialog.isNotBlank())AlertDialog(
+            onDismissRequest={if(!importing)dialog=""},
+            title={Text(when(dialog){"repo"->"导入仓库";"bindrepo"->"添加应用绑定";else->"添加来源"})},
+            text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                if(dialog=="bindrepo")Text("先输入应用官方 GitHub / GitLab 仓库地址，再选择本机对应应用。")
+                OutlinedTextField(input,{input=it;importError=""},label={Text("HTTPS 地址")},singleLine=true,enabled=!importing)
+                if(importing)LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(importError.isNotBlank())Text(importError,color=c.error)
+            }},
+            confirmButton={TextButton(enabled=!importing&&input.isNotBlank(),onClick={
+                val kind=dialog;val value=input.trim()
+                if(kind=="repo"||kind=="bindrepo"){
+                    importing=true;importError=""
+                    scope.launch{
+                        try{
+                            val p=ProjectApi.importUrl(value)
+                            if(tracked.none{it.project.id==p.id})save(tracked+Tracked(p))
+                            dialog=""
+                            if(kind=="bindrepo")beginBinding(p) else select(p)
+                        }catch(e:CancellationException){throw e}
+                        catch(e:Exception){importError=e.message?:"导入失败"}
+                        finally{importing=false}
+                    }
+                }else if(runCatching{val u=java.net.URI(value);u.scheme=="https"&&u.host!=null&&u.userInfo==null}.getOrDefault(false)){
+                    custom=(custom+value).distinct();store.saveSources(custom);dialog=""
+                }else importError="请输入有效 HTTPS 地址"
+            }){Text(if(dialog=="bindrepo")"下一步" else "确认")}},
+            dismissButton={TextButton(enabled=!importing,onClick={dialog=""}){Text("取消")}}
+        )
+        binding?.let{p->
+            val matches=apps.filter{it.label.contains(bindingFilter,true)||it.packageId.contains(bindingFilter,true)}
+            AlertDialog(onDismissRequest={binding=null},title={Text("绑定 "+p.title)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("选择与此仓库对应的已安装应用，确认后保存。")
+                OutlinedTextField(bindingFilter,{bindingFilter=it;bindingLimit=40},label={Text("应用名称或包名")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                if(scanning)LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("找到 "+matches.size+" 个应用",style=MaterialTheme.typography.labelMedium)
+                if(matches.isEmpty()&&!scanning)Text("未找到应用，请尝试其他关键词或刷新。")
+                Column(Modifier.heightIn(max=260.dp).verticalScroll(rememberScrollState())){
+                    matches.take(bindingLimit).forEach{a->
+                        Row(Modifier.fillMaxWidth().clickable{selectedPackage=a.packageId}.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+                            RadioButton(selected=selectedPackage==a.packageId,onClick={selectedPackage=a.packageId})
+                            Column(Modifier.weight(1f)){Text(a.label,fontWeight=FontWeight.Bold);Text(a.packageId,style=MaterialTheme.typography.bodySmall);Text(a.versionName,style=MaterialTheme.typography.labelSmall)}
+                        }
+                    }
+                    if(matches.size>bindingLimit)TextButton(onClick={bindingLimit+=40}){Text("查看更多")}
+                }
+                if(selectedPackage.isNotBlank())Text("已选："+selectedPackage,style=MaterialTheme.typography.bodySmall,color=c.primary)
+                TextButton(onClick={scan()},enabled=!scanning){Text("刷新应用列表")}
+                if(tracked.any{it.project.id==p.id&&it.packageId.isNotBlank()})TextButton(onClick={save(tracked.filterNot{it.project.id==p.id}+Tracked(p));binding=null;message("已解除绑定")}){Text("解除现有绑定")}
+            }},confirmButton={TextButton(enabled=!scanning&&apps.any{it.packageId==selectedPackage},onClick={
+                val pkg=selectedPackage
+                save(tracked.filterNot{it.project.id==p.id}+Tracked(p,pkg))
+                binding=null;message("绑定成功："+pkg)
+            }){Text("确认绑定")}},dismissButton={TextButton(onClick={binding=null}){Text("取消")}})
+        }
     }
 }

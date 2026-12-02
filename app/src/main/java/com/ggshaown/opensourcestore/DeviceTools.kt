@@ -20,11 +20,11 @@ object DeviceTools {
     @Suppress("DEPRECATION")
     fun code(p: PackageInfo): Long = if (Build.VERSION.SDK_INT >= 28) p.longVersionCode else p.versionCode.toLong()
     @Suppress("DEPRECATION")
-    fun installed(context: Context): List<Installed> {
+    fun installed(context: Context, includeSystem: Boolean = false): List<Installed> {
         val pm = context.packageManager
         return pm.getInstalledPackages(0).mapNotNull { p ->
             val a = p.applicationInfo ?: return@mapNotNull null
-            if (a.flags and ApplicationInfo.FLAG_SYSTEM != 0) return@mapNotNull null
+            if (!includeSystem && a.flags and ApplicationInfo.FLAG_SYSTEM != 0) return@mapNotNull null
             Installed(p.packageName, a.loadLabel(pm).toString(), p.versionName.orEmpty(), code(p))
         }.sortedBy { it.label.lowercase() }
     }
