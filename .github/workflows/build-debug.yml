@@ -40,14 +40,14 @@ jobs:
       - name: Verify APK and create artifact
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/OpenSourceStore-v1.0.0-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/OpenSourceStore-v1.0.0-debug.apk > dist/apk-info.txt
+          cp app/build/outputs/apk/debug/app-debug.apk dist/OpenSourceStore-v1.0.1-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/OpenSourceStore-v1.0.1-debug.apk > dist/apk-info.txt
           grep -q "package: name='com.ggshaown.opensourcestore'" dist/apk-info.txt
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/OpenSourceStore-v1.0.0-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/OpenSourceStore-v1.0.1-debug.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: OpenSourceStore-v1.0.0-debug
+          name: OpenSourceStore-v1.0.1-debug
           path: dist/
           if-no-files-found: error
           retention-days: 14

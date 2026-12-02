@@ -89,6 +89,7 @@ private val categories=listOf(
     var daily by remember{mutableStateOf(store.daily())}
     var source by remember{mutableStateOf("GitHub")}
     var query by remember{mutableStateOf("")}
+    var homeQuery by remember{mutableStateOf("")}
     var results by remember{mutableStateOf<List<Project>>(emptyList())}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")}
@@ -196,7 +197,7 @@ private val categories=listOf(
                             }
                         }
                     }else if(screen.isNotBlank()){
-                        Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick={screen=""}){Icon(Icons.Rounded.ArrowBack,"返回")};Heading(when(screen){"updates"->"应用更新";"apps"->"本机应用";else->"APK 检查"})}
+                        Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick={screen=""}){Icon(Icons.Rounded.ArrowBack,"返回")};Heading(when(screen){"updates"->"应用更新";"apps"->"本机应用";"extract"->"APK 提取";else->"APK 检查"})}
                         when(screen){
                             "updates"->{
                                 Panel{
@@ -211,6 +212,7 @@ private val categories=listOf(
                                     TextButton(onClick={select(t.project)}){Text("待验证更新 ›")}
                                 }}}
                             }
+                            "extract"-> ApkExportScreen()
                             "apps"->{
                                 OutlinedTextField(filter,{filter=it},label={Text("搜索应用")},modifier=Modifier.fillMaxWidth())
                                 if(scanning)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -233,25 +235,37 @@ private val categories=listOf(
                     }else when(tab){
                         0->{
                             Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Rounded.Cloud,null,tint=c.primary,modifier=Modifier.size(32.dp));Spacer(Modifier.width(10.dp));Text("开源商店",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));IconButton(onClick={check()}){Icon(Icons.Rounded.Notifications,"更新")}}
-                            OutlinedTextField(query,{query=it},singleLine=true,placeholder={Text("搜索应用或开源项目")},leadingIcon={Icon(Icons.Rounded.Search,null)},trailingIcon={IconButton(onClick={search("GitHub",query)}){Icon(Icons.Rounded.ArrowForward,"搜索")}},shape=RoundedCornerShape(28.dp),modifier=Modifier.fillMaxWidth())
+                            TextField(homeQuery,{homeQuery=it},singleLine=true,placeholder={Text("搜索应用或开源项目")},leadingIcon={Icon(Icons.Rounded.Search,null)},trailingIcon={IconButton(onClick={search("GitHub",homeQuery)}){Icon(Icons.Rounded.ArrowForward,"搜索")}},shape=RoundedCornerShape(28.dp),colors=TextFieldDefaults.colors(focusedContainerColor=c.surface,unfocusedContainerColor=c.surface,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent),modifier=Modifier.fillMaxWidth())
                             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Brush.horizontalGradient(listOf(c.primaryContainer,c.surface))).clickable{search("GitHub","android open source")}.padding(24.dp)){
                                 Column(verticalArrangement=Arrangement.spacedBy(13.dp)){
                                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf(0xFF35A878,0xFFF29C88,0xFF6BAFE5,0xFFE18EBD,0xFFE9C36D).forEach{Box(Modifier.size(12.dp).clip(CircleShape).background(Color(it)))}}
                                     Text("探索新体验",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,color=c.primary);Text("发现优质开源项目与实用工具");Text("立即探索 ›",color=c.primary,fontWeight=FontWeight.Bold)
                                 }
                             }
-                            Panel{Text("本机应用更新",fontWeight=FontWeight.Bold);Text("绑定软件来源，跟踪新版本");Button(onClick={check()}){Text(if(candidates.isEmpty())"检查更新" else "查看 "+candidates.size+" 个更新候选")}}
+                            Panel{Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Rounded.Refresh,null,tint=c.primary,modifier=Modifier.size(28.dp));Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Text("本机应用更新",fontWeight=FontWeight.Bold);Text(if(candidates.isEmpty())"跟踪已绑定项目" else candidates.size.toString()+" 个更新候选",style=MaterialTheme.typography.bodySmall)};TextButton(onClick={check()}){Text("检查 ›")}}}
+                            Surface(Modifier.fillMaxWidth().clickable{screen="extract"},shape=RoundedCornerShape(24.dp),color=c.surface){
+                                Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+                                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(c.primaryContainer),contentAlignment=Alignment.Center){Icon(Icons.Rounded.Archive,null,tint=c.primary,modifier=Modifier.size(28.dp))}
+                                    Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text("APK 提取",fontWeight=FontWeight.Bold);Text("备份已安装应用 · 支持分包",style=MaterialTheme.typography.bodySmall)};Icon(Icons.Rounded.ChevronRight,null,tint=c.primary)
+                                }
+                            }
                             Heading("软件来源")
                             sources.chunked(3).forEach{row->Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                                row.forEach{s->Surface(Modifier.weight(1f).height(112.dp).clickable{if(s.native)search(s.name,"android")else web(s.url)},shape=RoundedCornerShape(24.dp),color=c.surface){
-                                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.SpaceBetween){Text(s.glyph,color=Color(s.tint),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Black);Text(s.name,maxLines=1,overflow=TextOverflow.Ellipsis);Text(if(s.native)"站内搜索" else "网页入口",style=MaterialTheme.typography.labelSmall)}
+                                row.forEach{s->Surface(Modifier.weight(1f).height(122.dp).clickable{if(s.native)search(s.name,"android")else web(s.url)},shape=RoundedCornerShape(24.dp),color=c.surface){
+                                    Column(Modifier.padding(horizontal=5.dp,vertical=9.dp),verticalArrangement=Arrangement.SpaceBetween,horizontalAlignment=Alignment.CenterHorizontally){
+                                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(Color(s.tint).copy(alpha=.13f)),contentAlignment=Alignment.Center){
+                                            Icon(when(s.name){"GitHub"->Icons.Rounded.Code;"GitLab"->Icons.Rounded.AccountTree;"F-Droid"->Icons.Rounded.Android;"IzzyOnDroid"->Icons.Rounded.Inventory2;"Google Play"->Icons.Rounded.PlayArrow;"Galaxy Store"->Icons.Rounded.Storefront;"APKMirror"->Icons.Rounded.Layers;"APKPure"->Icons.Rounded.Verified;"LSPosed"->Icons.Rounded.Extension;"KernelSU"->Icons.Rounded.Memory;"Magisk"->Icons.Rounded.Terminal;else->Icons.Rounded.Security},null,tint=Color(s.tint),modifier=Modifier.size(28.dp))
+                                        }
+                                        Text(s.name,maxLines=2,style=MaterialTheme.typography.labelLarge,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                                        Text(if(s.native)"站内搜索" else "网页入口",style=MaterialTheme.typography.labelSmall)
+                                    }
                                 }}
                                 repeat(3-row.size){Spacer(Modifier.weight(1f))}
                             }}
                             custom.forEach{u->Panel{Text(u,maxLines=2,overflow=TextOverflow.Ellipsis);Row{TextButton(onClick={web(u)}){Text("打开")};TextButton(onClick={custom=custom-u;store.saveSources(custom)}){Text("删除")}}}}
                             OutlinedButton(onClick={dialog="source";input=""}){Text("＋ 添加软件来源")}
                             Heading("实用工具")
-                            Panel{TextButton(onClick={screen="apps";filter="";scan()}){Text("本机应用管理")};TextButton(onClick={screen="inspect"}){Text("APK 安装包检查")};TextButton(onClick={runCatching{ctx.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))}.onFailure{message("请打开系统下载管理")}}){Text("下载管理")}}
+                            Panel{TextButton(onClick={screen="extract"}){Text("APK 提取 / 备份")};TextButton(onClick={screen="apps";filter="";scan()}){Text("本机应用管理")};TextButton(onClick={screen="inspect"}){Text("APK 安装包检查")};TextButton(onClick={runCatching{ctx.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))}.onFailure{message("请打开系统下载管理")}}){Text("下载管理")}}
                         }
                         1->{
                             Heading("发现开源项目")
@@ -284,12 +298,12 @@ private val categories=listOf(
                             Heading("设置")
                             Panel{Text("外观",fontWeight=FontWeight.Bold);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("系统","浅色","深色").forEach{t->FilterChip(selected=theme==t,onClick={theme=t;store.setTheme(t)},label={Text(t)})}}}
                             Panel{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("每日更新候选检查",fontWeight=FontWeight.Bold);Text("系统后台调度，最多 20 个绑定项目")};Switch(checked=daily,onCheckedChange={daily=it;store.setDaily(it);UpdateWorker.schedule(ctx,it);if(it&&Build.VERSION.SDK_INT>=33)permission.launch(Manifest.permission.POST_NOTIFICATIONS)})}}
-                            Panel{Heading("关于开源商店");Text("v1.0.0 · Smart Core 初版");Text("独立开发，不隶属于三星或其他商店。网页入口暂不支持站内更新检测。");TextButton(onClick={web("https://github.com/ggshaown-creator/OpenSourceStore")}){Text("源码与发布页面")}}
+                            Panel{Heading("关于开源商店");Text("v1.0.1 · Smart Core 初版");Text("独立开发，不隶属于三星或其他商店。网页入口暂不支持站内更新检测。");TextButton(onClick={web("https://github.com/ggshaown-creator/OpenSourceStore")}){Text("源码与发布页面")}}
                         }
                     }
                 }
             }
-            Surface(Modifier.align(Alignment.BottomCenter).padding(horizontal=14.dp,vertical=10.dp).fillMaxWidth(),shape=RoundedCornerShape(36.dp),color=c.surface.copy(alpha=.88f),shadowElevation=8.dp,border=BorderStroke(1.dp,c.onSurface.copy(alpha=.08f))){
+            Surface(Modifier.align(Alignment.BottomCenter).padding(horizontal=14.dp,vertical=10.dp).fillMaxWidth(),shape=RoundedCornerShape(36.dp),color=c.surface.copy(alpha=.78f),shadowElevation=3.dp,border=BorderStroke(1.dp,c.onSurface.copy(alpha=.08f))){
                 Row(Modifier.padding(7.dp),horizontalArrangement=Arrangement.SpaceEvenly){
                     nav.forEachIndexed{i,pair->Column(Modifier.weight(1f).clip(RoundedCornerShape(30.dp)).clickable{tab=i;screen="";project=null}.background(if(tab==i)c.primaryContainer.copy(alpha=.9f)else Color.Transparent).padding(vertical=9.dp),horizontalAlignment=Alignment.CenterHorizontally){
                         Icon(pair.second,pair.first,tint=if(tab==i)c.primary else c.onSurface,modifier=Modifier.size(23.dp))
